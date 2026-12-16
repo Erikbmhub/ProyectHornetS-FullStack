@@ -1,3 +1,4 @@
+import type { LeadStatus } from "../utils/leadStatus.ts";
 import { ApiError, request } from "./apiClient.ts";
 
 export interface Company {
@@ -28,7 +29,7 @@ export interface Prediction {
     id?: number;
     mine: boolean;
     ownerEmail: string;
-    status: "pendiente" | "contactado" | "finalizado";
+    status: LeadStatus;
     score: number | null;
   } | null;
   activeLeads: number;

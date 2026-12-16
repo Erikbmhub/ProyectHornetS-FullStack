@@ -116,6 +116,14 @@
   gap: 12px;
 }
 
+.users-list__info {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 420px;
+}
+
 .users-list__email {
   margin: 0;
   font-weight: 500;

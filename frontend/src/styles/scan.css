@@ -211,7 +211,7 @@
 
 @media (min-width: 768px) {
   .scan-products li {
-    grid-template-columns: minmax(0, 1fr) 36% 3ch;
+    grid-template-columns: minmax(0, 1fr) 36% 4ch;
     align-items: center;
   }
 

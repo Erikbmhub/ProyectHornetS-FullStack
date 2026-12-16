@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import ConfirmDialog from "../components/ConfirmDialog.tsx";
 import Loader from "../components/Loader.tsx";
 import ScanSteps, { ScanError } from "../components/ScanSteps.tsx";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { claimLead, saveLead } from "../services/leads.service.ts";
 import { getCompany, getPrediction, type Company, type Prediction } from "../services/scan.service.ts";
+import { isClosed, statusLabel } from "../utils/leadStatus.ts";
 
 interface Analysis {
   company: Company;
@@ -31,7 +33,11 @@ function AnalysisSummary({ company, prediction }: Analysis) {
               <span><strong>{score}</strong> / 100</span>
               <meter aria-label="Puntuación comercial" min={0} max={100} value={score} />
             </div>
-            <p>Cuanto más alta sea la puntuación, mayor será la prioridad de llamada.</p>
+            {score === 0 ? (
+              <p>Posiblemente su correo no es Microsoft 365.</p>
+            ) : (
+              <p>Cuanto más alta sea la puntuación, mayor será la prioridad de llamada.</p>
+            )}
           </>
         )}
         <p>{summary.filter(Boolean).join(" · ")}</p>
@@ -58,19 +64,15 @@ function AnalysisSummary({ company, prediction }: Analysis) {
 function LeadActions({ prediction }: { prediction: Prediction }) {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const { lead, domain, activeLeads, maxActiveLeads, score } = prediction;
   const full = activeLeads >= maxActiveLeads;
-  const finished = lead && !lead.mine && lead.status === "finalizado";
-  const blocked = full || (lead !== null && (!finished || !lead.id));
+  // Un lead cerrado (vendido o descartado) por otro vendedor se puede asignar
+  const closed = lead !== null && !lead.mine && isClosed(lead.status);
+  const blocked = full || (lead !== null && (!closed || !lead.id));
 
-  async function handleSave() {
-    if (saving || blocked) return;
-    if (lead && !window.confirm(
-      `¿Asignarte ${domain}? El lead pasará a tu nombre en estado pendiente.\n` +
-      `Puntuación anterior: ${lead.score ?? "Sin puntuación"}. Nueva: ${score ?? "Sin puntuación"}.`,
-    )) return;
-
+  async function save() {
     setSaving(true);
     setError(null);
     try {
@@ -79,11 +81,20 @@ function LeadActions({ prediction }: { prediction: Prediction }) {
       } else {
         await saveLead(domain);
       }
-      navigate("/leads");
+      // La pantalla de Leads muestra el aviso "Empresa guardada en tus leads"
+      navigate("/leads", { state: { saved: domain } });
     } catch (error) {
       setError(error);
       setSaving(false);
+      setConfirming(false);
     }
+  }
+
+  function handleClick() {
+    if (saving || blocked) return;
+    // Asignarse un lead ajeno pide confirmación; guardar uno nuevo no
+    if (lead) setConfirming(true);
+    else void save();
   }
 
   return (
@@ -91,23 +102,49 @@ function LeadActions({ prediction }: { prediction: Prediction }) {
       <div className="scan-owner">
         {!lead && !full && <p>Nadie tiene esta empresa todavía. Puedes guardarla.</p>}
         {lead?.mine && <p>Esta empresa ya está en tus leads. <Link to="/leads">Ver en Leads</Link></p>}
-        {lead && !lead.mine && !finished && <p>Este lead pertenece a {lead.ownerEmail}.</p>}
-        {finished && (
+        {lead && !lead.mine && !closed && <p>El responsable de este lead es {lead.ownerEmail}.</p>}
+        {closed && (
           <p>
-            {lead.ownerEmail} finalizó este lead. Puntuación anterior: {lead.score ?? "Sin puntuación"}.
+            {lead.ownerEmail} lo marcó como {statusLabel(lead.status).toLowerCase()}. Puntuación anterior:{" "}
+            {lead.score ?? "Sin puntuación"}.
             {!lead.id && " Falta el identificador del lead para poder asignártelo."}
           </p>
         )}
         <p>Tus leads activos: <b>{activeLeads} / {maxActiveLeads}</b></p>
       </div>
-      {full && <p>Has alcanzado el límite. Finaliza alguno de <Link to="/leads">tus leads</Link> para guardar más.</p>}
+      {full && (
+        <p>
+          Has alcanzado el límite. Marca como vendido o descartado alguno de <Link to="/leads">tus leads</Link> para
+          guardar más.
+        </p>
+      )}
       {error != null && <ScanError error={error} />}
       <div className="scan-actions">
-        <button className="btn btn--primary" disabled={saving || blocked} onClick={handleSave}>
-          {saving ? "Guardando…" : finished ? "Asignármelo" : "Guardar en Leads"}
+        <button className="btn btn--primary" disabled={saving || blocked} onClick={handleClick}>
+          {saving ? "Guardando…" : closed ? "Asignármelo" : "Guardar en Leads"}
         </button>
         <button className="btn btn--ghost" disabled={saving} onClick={() => navigate("/scan")}>Escanear otra</button>
       </div>
+
+      {lead && (
+        <ConfirmDialog
+          open={confirming}
+          title="¿Asignarte este lead?"
+          confirmLabel="Asignármelo"
+          busy={saving}
+          onConfirm={() => void save()}
+          onCancel={() => setConfirming(false)}
+        >
+          <p>
+            <strong>{domain}</strong> pasará a tu nombre en estado pendiente y ocupará uno de tus huecos (
+            {activeLeads + 1} / {maxActiveLeads}).
+          </p>
+          <p>
+            Puntuación anterior: <strong>{lead.score ?? "Sin puntuación"}</strong> · Nueva:{" "}
+            <strong>{score ?? "Sin puntuación"}</strong>
+          </p>
+        </ConfirmDialog>
+      )}
     </>
   );
 }
@@ -144,7 +181,7 @@ export default function ScanResultPage() {
           <AnalysisSummary {...analysis} />
           <LeadActions prediction={analysis.prediction} />
         </>
-      ) : <Loader text={`Analizando ${domain}…`} />}
+      ) : <Loader text={`Analizando ${domain}…`} slowHint={false} />}
       {!analysis && (
         <div className="scan-actions">
           <Link className="btn btn--ghost" to="/scan">Escanear otra</Link>

@@ -12,6 +12,14 @@ export const pool = new Pool({
   ssl: env.databaseSsl ? { rejectUnauthorized: false } : false,
 });
 
+// Segunda conexión: la base de datos de Data Science (tabla empresas).
+// Solo la LEEMOS: los modelos que la usan hacen únicamente SELECT.
+// Está en Render y se entra desde fuera, así que la conexión va siempre cifrada.
+export const dsPool = new Pool({
+  connectionString: env.dsDatabaseUrl,
+  ssl: { rejectUnauthorized: false },
+});
+
 // Consulta mínima para saber si la base de datos responde (ruta /api/health)
 export async function checkConnection(): Promise<void> {
   try {

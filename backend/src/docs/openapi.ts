@@ -42,6 +42,37 @@ const userResponse = (description: string) => ({
   },
 });
 
+// Parámetros que se repiten en Escaneo, Leads y Mapa
+const domainParam = {
+  name: "domain",
+  in: "path",
+  required: true,
+  schema: { type: "string" },
+  example: "gruporivas.es",
+};
+const idParam = { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } };
+const filterParams = [
+  { name: "sector", in: "query", schema: { type: "string" }, example: "Industria" },
+  { name: "ccaa", in: "query", schema: { type: "string" }, example: "Cataluña" },
+  { name: "mail", in: "query", schema: { type: "string", enum: ["M365", "Google", "Otro"] } },
+  {
+    name: "protection",
+    in: "query",
+    schema: { type: "string", enum: ["Ninguno", "Proofpoint", "Desconocido", "Hornetsecurity"] },
+  },
+  { name: "nis2", in: "query", schema: { type: "boolean" } },
+];
+
+// Respuesta con un lead: { lead }
+const leadResponse = (description: string) => ({
+  description,
+  content: {
+    "application/json": {
+      schema: { type: "object", properties: { lead: { $ref: "#/components/schemas/Lead" } } },
+    },
+  },
+});
+
 export const openapi = {
   openapi: "3.0.3",
   info: {
@@ -60,6 +91,9 @@ export const openapi = {
     { name: "Estado", description: "Comprobación de que la API funciona" },
     { name: "Autenticación", description: "Entrar, salir y saber quién eres" },
     { name: "Usuarios", description: "Gestión de usuarios (solo administradores)" },
+    { name: "Escaneo", description: "Datos y puntuación de una empresa por su dominio" },
+    { name: "Leads", description: "Empresas guardadas por los vendedores (un dueño por empresa)" },
+    { name: "Mapa", description: "Mapa de calor de oportunidades y leads sobre el mapa" },
   ],
   paths: {
     "/api/health": {
@@ -175,7 +209,17 @@ export const openapi = {
               "application/json": {
                 schema: {
                   type: "object",
-                  properties: { users: { type: "array", items: { $ref: "#/components/schemas/User" } } },
+                  properties: {
+                    users: {
+                      type: "array",
+                      items: {
+                        allOf: [
+                          { $ref: "#/components/schemas/User" },
+                          { type: "object", properties: { activeLeads: { type: "integer", example: 2 } } },
+                        ],
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -276,6 +320,213 @@ export const openapi = {
         },
       },
     },
+    "/api/scan/{domain}": {
+      get: {
+        tags: ["Escaneo"],
+        summary: "Datos de una empresa",
+        description: "Lee la empresa en la base de datos de Data Science: identidad, tamaño y señales de DNS.",
+        security: [{ cookieAuth: [] }],
+        parameters: [domainParam],
+        responses: {
+          200: {
+            description: "Datos de la empresa",
+            content: { "application/json": { schema: { type: "object", properties: { company: { $ref: "#/components/schemas/Company" } } } } },
+          },
+          400: errorResponse("El dominio no tiene un formato válido", "El dominio no tiene un formato válido."),
+          401: unauthorizedResponse,
+          404: errorResponse("El dominio no está en los datos de Data Science", "No tenemos datos de este dominio."),
+          500: serverErrorResponse,
+        },
+      },
+    },
+    "/api/scan/{domain}/prediction": {
+      get: {
+        tags: ["Escaneo"],
+        summary: "Puntuación, productos y estado del lead",
+        description:
+          "Prepara los 26 campos que pide el modelo de Data Science y llama a su API (POST /predict). " +
+          "La puntuación va de 0 a 100 (más alta = llamar antes). Es `null` si no se pudo leer el DNS de la empresa. " +
+          "La primera llamada del día puede tardar hasta un minuto (Render despierta la API).",
+        security: [{ cookieAuth: [] }],
+        parameters: [domainParam],
+        responses: {
+          200: {
+            description: "Resultado del análisis",
+            content: {
+              "application/json": {
+                example: {
+                  domain: "gruporivas.es",
+                  score: 47,
+                  compatibleM365: true,
+                  products: [
+                    { name: "Email Security", score: 76, reason: "Sin protección de correo detectada", estimated: false },
+                  ],
+                  lead: null,
+                  activeLeads: 2,
+                  maxActiveLeads: 20,
+                },
+              },
+            },
+          },
+          400: errorResponse("El dominio no tiene un formato válido", "El dominio no tiene un formato válido."),
+          401: unauthorizedResponse,
+          404: errorResponse("El dominio no está en los datos de Data Science", "No tenemos datos de este dominio."),
+          429: errorResponse(
+            "Más de 30 análisis por minuto del mismo usuario",
+            "Has hecho demasiados análisis seguidos. Espera un minuto y vuelve a probar.",
+          ),
+          503: errorResponse(
+            "La API de Data Science no responde o rechaza la petición",
+            "El análisis no está disponible ahora mismo. Inténtalo en unos minutos.",
+          ),
+          500: serverErrorResponse,
+        },
+      },
+    },
+    "/api/leads": {
+      get: {
+        tags: ["Leads"],
+        summary: "Lista de leads con filtros",
+        description:
+          "Todos los vendedores ven todos los leads. Ordenados por puntuación (mayor primero), 20 por página.",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          { name: "q", in: "query", schema: { type: "string" }, description: "Busca en el dominio o el nombre" },
+          { name: "mine", in: "query", schema: { type: "boolean" }, description: "Solo mis leads" },
+          ...filterParams,
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
+        ],
+        responses: {
+          200: {
+            description: "Página de leads",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    leads: { type: "array", items: { $ref: "#/components/schemas/LeadRow" } },
+                    page: { type: "integer" },
+                    totalPages: { type: "integer" },
+                    total: { type: "integer" },
+                    activeLeads: { type: "integer" },
+                    maxActiveLeads: { type: "integer" },
+                  },
+                },
+              },
+            },
+          },
+          400: validationResponse,
+          401: unauthorizedResponse,
+          500: serverErrorResponse,
+        },
+      },
+      post: {
+        tags: ["Leads"],
+        summary: "Guardar una empresa como lead",
+        description:
+          "El dueño es el usuario de la sesión. La puntuación la vuelve a pedir el servidor al modelo. " +
+          "409 si ya es tuya, si es de otro vendedor o si has llegado al máximo de leads activos.",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { example: { domain: "gruporivas.es" } } },
+        },
+        responses: {
+          201: leadResponse("Lead guardado"),
+          400: validationResponse,
+          401: unauthorizedResponse,
+          404: errorResponse("El dominio no está en los datos de Data Science", "No tenemos datos de este dominio."),
+          409: errorResponse("Ya tiene dueño o has llegado al límite", "Este lead pertenece a vendedor2@empresa.test."),
+          429: errorResponse(
+            "Más de 30 análisis por minuto del mismo usuario",
+            "Has hecho demasiados análisis seguidos. Espera un minuto y vuelve a probar.",
+          ),
+          503: errorResponse("La API de Data Science no responde", "El análisis no está disponible ahora mismo. Inténtalo en unos minutos."),
+          500: serverErrorResponse,
+        },
+      },
+    },
+    "/api/leads/{id}/status": {
+      patch: {
+        tags: ["Leads"],
+        summary: "Cambiar el estado de un lead",
+        description: "Solo el dueño o un administrador. Finalizado libera un hueco del límite.",
+        security: [{ cookieAuth: [] }],
+        parameters: [idParam],
+        requestBody: {
+          required: true,
+          content: { "application/json": { example: { status: "contactado" } } },
+        },
+        responses: {
+          200: leadResponse("Estado cambiado"),
+          400: validationResponse,
+          401: unauthorizedResponse,
+          403: errorResponse("El lead es de otro vendedor", "Solo el dueño del lead puede cambiar su estado."),
+          404: errorResponse("No existe ese lead", "Lead no encontrado."),
+          409: errorResponse("Reactivarlo superaría el límite", "Has llegado al máximo de 20 leads activos. Finaliza alguno para poder guardar más."),
+          500: serverErrorResponse,
+        },
+      },
+    },
+    "/api/leads/{id}/claim": {
+      post: {
+        tags: ["Leads"],
+        summary: "Asignarse un lead finalizado",
+        description: "Pasa a ser tuyo, en estado pendiente y con la puntuación recalculada.",
+        security: [{ cookieAuth: [] }],
+        parameters: [idParam],
+        responses: {
+          200: leadResponse("Lead asignado (incluye previousScore)"),
+          400: validationResponse,
+          401: unauthorizedResponse,
+          404: errorResponse("No existe ese lead", "Lead no encontrado."),
+          409: errorResponse("Sigue activo, otro se lo asignó antes o has llegado al límite", "Este lead sigue activo: no se puede asignar."),
+          429: errorResponse(
+            "Más de 30 análisis por minuto del mismo usuario",
+            "Has hecho demasiados análisis seguidos. Espera un minuto y vuelve a probar.",
+          ),
+          503: errorResponse("La API de Data Science no responde", "El análisis no está disponible ahora mismo. Inténtalo en unos minutos."),
+          500: serverErrorResponse,
+        },
+      },
+    },
+    "/api/map/heat": {
+      get: {
+        tags: ["Mapa"],
+        summary: "Mapa de calor",
+        description: "Cuántas empresas cumplen los filtros en cada zona de medio grado.",
+        security: [{ cookieAuth: [] }],
+        parameters: filterParams,
+        responses: {
+          200: {
+            description: "Zonas con su total",
+            content: { "application/json": { example: { zones: [{ lat: 41.5, lon: 2, total: 295 }] } } },
+          },
+          400: validationResponse,
+          401: unauthorizedResponse,
+          500: serverErrorResponse,
+        },
+      },
+    },
+    "/api/map/leads": {
+      get: {
+        tags: ["Mapa"],
+        summary: "Leads sobre el mapa",
+        security: [{ cookieAuth: [] }],
+        responses: {
+          200: {
+            description: "Puntos con coordenadas",
+            content: {
+              "application/json": {
+                example: { leads: [{ domain: "gruporivas.es", lat: 38.64, lon: -0.87, mine: true, status: "pendiente" }] },
+              },
+            },
+          },
+          401: unauthorizedResponse,
+          500: serverErrorResponse,
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -290,6 +541,56 @@ export const openapi = {
           email: { type: "string", example: "vendedor@empresa.test" },
           role: { type: "string", enum: ["sales", "admin"], example: "sales" },
           isActive: { type: "boolean", example: true },
+        },
+      },
+      Company: {
+        type: "object",
+        example: {
+          domain: "gruporivas.es",
+          name: "Grupo Rivas S.A.T.",
+          sector: "Resto de servicios",
+          ccaa: "Comunitat Valenciana",
+          province: "Alacant/Alicante",
+          town: "Villena",
+          employees: 250,
+          revenue: 32958000,
+          revenuePerEmployee: 131832,
+          nis2: false,
+          mailProvider: "M365",
+          securityProvider: "Ninguno",
+          mxMicrosoft: true,
+          spfMicrosoft: true,
+          autodiscoverMicrosoft: true,
+          spfPolicy: "-all",
+          dmarcPolicy: "none",
+          mxRecords: 1,
+        },
+      },
+      Lead: {
+        type: "object",
+        properties: {
+          id: { type: "integer", example: 1 },
+          domain: { type: "string", example: "gruporivas.es" },
+          userId: { type: "integer", example: 2 },
+          ownerEmail: { type: "string", example: "vendedor@empresa.test" },
+          score: { type: "integer", nullable: true, example: 47 },
+          status: { type: "string", enum: ["pendiente", "contactado", "finalizado"] },
+          mine: { type: "boolean" },
+        },
+      },
+      LeadRow: {
+        type: "object",
+        example: {
+          id: 1,
+          domain: "gruporivas.es",
+          name: "Grupo Rivas S.A.T.",
+          sector: "Resto de servicios",
+          ccaa: "Comunitat Valenciana",
+          employees: 250,
+          score: 47,
+          status: "pendiente",
+          ownerEmail: "vendedor@empresa.test",
+          mine: true,
         },
       },
       ApiError: {

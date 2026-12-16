@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import logo from "../assets/logo-spearhead.png";
 import FormField from "../components/FormField.tsx";
 import { useAuth } from "../hooks/useAuth.ts";
 import { usePageTitle } from "../hooks/usePageTitle.ts";
@@ -49,7 +50,10 @@ export default function LoginPage() {
   return (
     <section className="login">
       <form className="login__panel" onSubmit={(event) => void handleSubmit(event)} noValidate>
-        <h1>Hornet Leads</h1>
+        {/* El logo hace de título: el texto alternativo es lo que leen los lectores de pantalla */}
+        <h1 className="login__title">
+          <img className="login__logo" src={logo} alt="Spearhead" width={769} height={158} />
+        </h1>
         <p className="login__text">Acceso para el equipo de ventas</p>
 
         <FormField

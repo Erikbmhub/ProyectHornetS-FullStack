@@ -9,6 +9,9 @@ import { env } from "./src/config/env.ts";
 import { openapi } from "./src/docs/openapi.ts";
 import { errorHandler, notFound } from "./src/middlewares/errorHandler.ts";
 import authRoutes from "./src/routes/auth.routes.ts";
+import leadsRoutes from "./src/routes/leads.routes.ts";
+import mapRoutes from "./src/routes/map.routes.ts";
+import scanRoutes from "./src/routes/scan.routes.ts";
 import usersRoutes from "./src/routes/users.routes.ts";
 
 // Aquí solo se construye la aplicación. Arrancarla (listen) se hace en index.ts,
@@ -61,6 +64,9 @@ app.use(
 // Rutas de la API: cada grupo cuelga de su prefijo
 app.use("/api/auth", authRoutes);
 app.use("/api/users", usersRoutes);
+app.use("/api/scan", scanRoutes);
+app.use("/api/leads", leadsRoutes);
+app.use("/api/map", mapRoutes);
 
 // Cualquier otra dirección de /api no existe
 app.use("/api", notFound);

@@ -48,13 +48,22 @@ export async function findById(id: number): Promise<PublicUser | undefined> {
   }
 }
 
-// Lista todos los usuarios, del más reciente al más antiguo (pantalla de administración)
-export async function findAll(): Promise<PublicUser[]> {
+// Usuario con cuántos leads no finalizados tiene (pantalla de administración)
+export interface UserWithLeads extends PublicUser {
+  activeLeads: number;
+}
+
+// Lista todos los usuarios, del más reciente al más antiguo, con su recuento de leads activos.
+// LEFT JOIN: los usuarios sin leads también salen (con 0).
+export async function findAll(): Promise<UserWithLeads[]> {
   try {
-    const result = await pool.query<PublicUser>(
-      `SELECT id, email, role, is_active AS "isActive"
-       FROM users
-       ORDER BY created_at DESC`,
+    const result = await pool.query<UserWithLeads>(
+      `SELECT u.id, u.email, u.role, u.is_active AS "isActive",
+              (COUNT(l.id) FILTER (WHERE l.status <> 'finalizado'))::int AS "activeLeads"
+       FROM users u
+       LEFT JOIN leads l ON l.user_id = u.id
+       GROUP BY u.id
+       ORDER BY u.created_at DESC`,
     );
     return result.rows;
   } catch (error) {

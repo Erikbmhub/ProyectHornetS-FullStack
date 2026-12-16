@@ -7,6 +7,8 @@ import LoginPage from "./pages/LoginPage.tsx";
 import MapPage from "./pages/MapPage.tsx";
 import NotFoundPage from "./pages/NotFoundPage.tsx";
 import ScanPage from "./pages/ScanPage.tsx";
+import ScanResultPage from "./pages/ScanResultPage.tsx";
+import ScanReviewPage from "./pages/ScanReviewPage.tsx";
 import UsersPage from "./pages/UsersPage.tsx";
 
 // Estructura común de las pantallas privadas: barra de navegación y contenido
@@ -31,6 +33,8 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<MapPage />} />
           <Route path="/scan" element={<ScanPage />} />
+          <Route path="/review/:domain" element={<ScanReviewPage />} />
+          <Route path="/result/:domain" element={<ScanResultPage />} />
           <Route path="/leads" element={<LeadsPage />} />
           <Route path="/campaigns" element={<CampaignsPage />} />
 

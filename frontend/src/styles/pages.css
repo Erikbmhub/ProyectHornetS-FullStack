@@ -77,6 +77,18 @@
   box-shadow: var(--shadow-card);
 }
 
+.login__title {
+  margin: 0 0 8px;
+}
+
+/* El logo ocupa el ancho del panel sin pasarse de 280 px */
+.login__logo {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+}
+
 .login__text {
   margin: 0 0 16px;
   color: var(--muted);

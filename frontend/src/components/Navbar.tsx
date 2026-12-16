@@ -10,7 +10,7 @@ export default function Navbar() {
     { to: "/", label: "Mapa" },
     { to: "/scan", label: "Escanear" },
     { to: "/leads", label: "Leads" },
-    { to: "/campaigns", label: "Campañas" },
+    { to: "/help", label: "Ayuda" },
   ];
   // La sección de usuarios solo la ven los administradores
   if (isAdmin) {

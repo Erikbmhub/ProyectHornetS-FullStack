@@ -1,7 +1,7 @@
 import { Outlet, Route, Routes } from "react-router-dom";
 import Navbar from "./components/Navbar.tsx";
 import ProtectedRoute from "./components/ProtectedRoute.tsx";
-import CampaignsPage from "./pages/CampaignsPage.tsx";
+import HelpPage from "./pages/HelpPage.tsx";
 import LeadsPage from "./pages/LeadsPage.tsx";
 import LoginPage from "./pages/LoginPage.tsx";
 import MapPage from "./pages/MapPage.tsx";
@@ -32,11 +32,12 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
           <Route path="/" element={<MapPage />} />
+          {/* Escanear en 3 pasos: dominio, revisión y resultado */}
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/review/:domain" element={<ScanReviewPage />} />
           <Route path="/result/:domain" element={<ScanResultPage />} />
           <Route path="/leads" element={<LeadsPage />} />
-          <Route path="/campaigns" element={<CampaignsPage />} />
+          <Route path="/help" element={<HelpPage />} />
 
           {/* Solo administradores */}
           <Route element={<ProtectedRoute adminOnly />}>

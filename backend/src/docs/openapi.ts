@@ -371,6 +371,10 @@ export const openapi = {
           400: errorResponse("El dominio no tiene un formato válido", "El dominio no tiene un formato válido."),
           401: unauthorizedResponse,
           404: errorResponse("El dominio no está en los datos de Data Science", "No tenemos datos de este dominio."),
+          429: errorResponse(
+            "Más de 30 análisis por minuto del mismo usuario",
+            "Has hecho demasiados análisis seguidos. Espera un minuto y vuelve a probar.",
+          ),
           503: errorResponse(
             "La API de Data Science no responde o rechaza la petición",
             "El análisis no está disponible ahora mismo. Inténtalo en unos minutos.",
@@ -433,6 +437,10 @@ export const openapi = {
           401: unauthorizedResponse,
           404: errorResponse("El dominio no está en los datos de Data Science", "No tenemos datos de este dominio."),
           409: errorResponse("Ya tiene dueño o has llegado al límite", "Este lead pertenece a vendedor2@empresa.test."),
+          429: errorResponse(
+            "Más de 30 análisis por minuto del mismo usuario",
+            "Has hecho demasiados análisis seguidos. Espera un minuto y vuelve a probar.",
+          ),
           503: errorResponse("La API de Data Science no responde", "El análisis no está disponible ahora mismo. Inténtalo en unos minutos."),
           500: serverErrorResponse,
         },
@@ -473,6 +481,10 @@ export const openapi = {
           401: unauthorizedResponse,
           404: errorResponse("No existe ese lead", "Lead no encontrado."),
           409: errorResponse("Sigue activo, otro se lo asignó antes o has llegado al límite", "Este lead sigue activo: no se puede asignar."),
+          429: errorResponse(
+            "Más de 30 análisis por minuto del mismo usuario",
+            "Has hecho demasiados análisis seguidos. Espera un minuto y vuelve a probar.",
+          ),
           503: errorResponse("La API de Data Science no responde", "El análisis no está disponible ahora mismo. Inténtalo en unos minutos."),
           500: serverErrorResponse,
         },
